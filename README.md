@@ -198,6 +198,7 @@ The converter supports the following Markdown extensions:
 - **Images with captions** — fenced div `::: img-caption` for bilingual captions
 - **Tables with captions** — fenced div `::: table-caption` for bilingual captions
 - **Code listings with captions** — fenced div `::: listing-caption` for bilingual captions
+- **Syntax highlighting** — a fenced block with a language class (` ```c `, ` ```python `, …) gets coloured token-by-token; see below
 - **Image sizing** — `![](images/example.png){width="14cm"}`; ISPRAS limits figures to 14 cm
 - **Auto-numbered references** — `@ref:fig:label`, `@ref:tab:label`, `@ref:lst:label`, usable both inside captions and in running prose
 - **Bibliography** — BibTeX `.bib` file with `[@Key]` citations in text
@@ -212,6 +213,15 @@ code block, while **table** captions go *before* the table.
 Captions are rendered by Pandoc, so they take the same inline markup as body text —
 `**bold**`, `_italic_`, `` `code` ``, `$math$`, links — and a caption may span several
 source lines.
+
+Listings are syntax-highlighted when the fence carries a language class known to Pandoc
+(` ```c `, ` ```python `, …; run `pandoc --list-highlight-languages` for the full list).
+The colours are deliberately colour-only — no bold, no italic — because the journal
+requires listings to be set in upright, non-bold Courier New. For a language Pandoc does
+not know, put a [KDE syntax file](https://docs.kde.org/stable5/en/kate/katepart/highlight.html)
+into a `syntax/` directory next to `paper.md`: every `syntax/*.xml` is passed to Pandoc,
+and a fence class matching the file's language name picks it up
+(see `proceedings-md/sample/syntax/demo.xml` for a minimal example).
 
 For complete examples, see `proceedings-md/sample/sample.md` and
 `proceedings-md/sample/test-features.md` (listings, formulas, lists), or the commented
