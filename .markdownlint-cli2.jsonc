@@ -3,6 +3,10 @@
     "MD013": false,
     "MD025": false,
     "MD033": false,
+    // The converter renders alt text as a visible paragraph above the figure,
+    // so images carry an empty alt and are described by the bilingual
+    // ::: img-caption blocks the template requires instead.
+    "MD045": false,
     "MD041": false
   }
 }
