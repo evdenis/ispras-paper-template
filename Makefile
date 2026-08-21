@@ -18,6 +18,10 @@ endif
 PAPER_ASSETS := $(shell find images -type f 2>/dev/null)
 PAPER_SOURCES := paper.md $(wildcard bibliography.bib) $(PAPER_ASSETS)
 
+# Project word list for 'make spell': terms the system dictionaries do not know.
+# One word per line; hunspell tolerates the file being absent.
+SPELLING_DICT ?= spelling.dict
+
 # Path to LanguageTool command-line JAR
 LANGUAGETOOL_JAR ?= languagetool-commandline.jar
 
@@ -190,10 +194,17 @@ spell:
 	fi; \
 	misspelled=$$(sed '1,/^---$$/d' paper.md \
 		| sed '/^<!--/,/-->$$/d' \
+		| sed '/^```/,/^```/d' \
+		| sed -E 's|^:::.*||' \
+		| sed -E 's|!\[([^]]*)\]\([^)]*\)|\1|g' \
+		| sed -E 's|`[^`]*`||g' \
+		| sed -E 's|\[@[A-Za-z0-9]+([;, ]+@[A-Za-z0-9]+)*\]||g' \
+		| sed -E 's|@ref:[a-z]+:[a-z0-9-]+||g' \
+		| sed -E 's|\{[^{}]*\}||g' \
 		| sed -E 's|https?://[^ ]*||g' \
 		| sed -E 's|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+||g' \
 		| sed -E 's|[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9X]{4}||g' \
-		| hunspell -d en_US,ru_RU -l \
+		| hunspell -d en_US,ru_RU -p $(SPELLING_DICT) -l \
 		| sort -u); \
 	if [ -n "$$misspelled" ]; then \
 		echo "Misspelled words found:"; \

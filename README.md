@@ -99,7 +99,7 @@ The final command should print only `ошипка`.
 | `make check-sentence-lines` | Enforce one prose sentence per source line in `paper.md` |
 | `make test-layout` | Unit-test the layout report |
 | `make check-layout` | Rebuild `paper.pdf` and report page-breaking defects in it |
-| `make spell` | Run hunspell spell checker on `paper.md` |
+| `make spell` | Run hunspell spell checker on the prose of `paper.md`, with `spelling.dict` as the project word list |
 | `make grammar` | Run LanguageTool grammar checker on `paper.md` using its command or standalone JAR |
 | `make check-links` | Validate links in `paper.md` |
 | `make count` | Word count of paper body (excluding YAML frontmatter) |
@@ -271,6 +271,31 @@ make check-layout
 It reports white-space holes, tables split without a repeated header, captions separated
 from their block, runt lines and forbidden line breaks. `make test-layout` unit-tests the
 report itself and is part of `make validate`.
+
+## Spell Checking
+
+`make spell` runs hunspell over the body of `paper.md` with the English and Russian
+dictionaries at once. A paper is prose with markup in it, so the target removes everything
+that is not prose before the check: the YAML frontmatter, HTML comments, fenced code blocks
+and inline code, caption markers (`::: img-caption`), citation keys (`[@Key]`),
+cross-references (`@ref:tab:label`), attribute blocks (`{width="14cm"}`), image paths, URLs,
+e-mail addresses and ORCID identifiers. Without that, every commit hash and every rule name
+in a listing is reported as a typo and the check stops being useful.
+
+Terms the system dictionaries do not know — tool and product names, identifiers, and
+Russian words the `ru_RU` dictionary lacks (`коммит`, `патч`, and the oblique cases of
+`уязвимость`) — belong in `spelling.dict`, one word per line, with the inflected forms the
+paper actually uses:
+
+```text
+Coccinelle
+коммит
+коммита
+```
+
+The file ships with a few such words and is kept under version control, so the check means
+the same thing for every author and in continuous integration. To use a different word
+list: `make spell SPELLING_DICT=/path/to/words.dict`.
 
 ## Troubleshooting
 
