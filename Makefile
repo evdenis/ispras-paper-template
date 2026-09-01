@@ -175,6 +175,10 @@ check-sentence-lines:
 	node --test scripts/check-sentence-lines.test.mjs
 	node scripts/check-sentence-lines.mjs paper.md
 
+check-dashes:
+	node --test scripts/check-dashes.test.mjs
+	node scripts/check-dashes.mjs paper.md
+
 test-layout:
 	$(PYTHON) -m unittest scripts/test_check_layout.py
 
@@ -238,7 +242,7 @@ grammar:
 count:
 	@sed '1,/^---$$/d' paper.md | sed '/^<!--/,/-->$$/d' | wc -w
 
-validate: lint check-sentence-lines test-layout spell check-links grammar
+validate: lint check-sentence-lines check-dashes test-layout spell check-links grammar
 
 FORCE:
 
@@ -255,6 +259,7 @@ help:
 	@echo "  make watch        — Auto-rebuild on paper, image, or converter changes"
 	@echo "  make lint         — Run markdownlint on paper.md"
 	@echo "  make check-sentence-lines — Enforce one prose sentence per source line"
+	@echo "  make check-dashes — Enforce the en dash the journal sets"
 	@echo "  make test-layout  — Unit-test the layout report"
 	@echo "  make check-layout — Report page-breaking defects in paper.pdf"
 	@echo "  make spell        — Run hunspell spell checker on paper.md"

@@ -97,6 +97,7 @@ The final command should print only `ошипка`.
 | `make watch` | Auto-rebuild on paper, bibliography, image, or converter changes |
 | `make lint` | Run markdownlint on `paper.md` |
 | `make check-sentence-lines` | Enforce one prose sentence per source line in `paper.md` |
+| `make check-dashes` | Enforce the en dash the journal sets, never an em dash |
 | `make test-layout` | Unit-test the layout report |
 | `make check-layout` | Rebuild `paper.pdf` and report page-breaking defects in it |
 | `make spell` | Run hunspell spell checker on the prose of `paper.md`, with `spelling.dict` as the project word list |
@@ -181,7 +182,7 @@ The `ispras_templates:` block in `paper.md` supports the following fields:
 | `organizations` | Yes | List of organizations with `id`, `name_ru`, `name_en` (see below) |
 | `bibliography` | Yes | Path to a `.bib` file with BibTeX references (e.g., `bibliography.bib`) |
 | `abstract_ru` / `abstract_en` | Yes | Paper abstract in Russian / English |
-| `keywords_ru` / `keywords_en` | Yes | Comma-separated keywords. Use `@none` to omit |
+| `keywords_ru` / `keywords_en` | Yes | Keywords parted by a semicolon. A comma-separated list is accepted and converted, and the final period is added for you. Use `@none` to omit |
 | `for_citation_ru` / `for_citation_en` | No | Citation string (auto-generated from authors and title if omitted) |
 | `page_header_ru` / `page_header_en` | No | Running page header (auto-generated from authors and title if omitted) |
 | `acknowledgements_ru` / `acknowledgements_en` | No | Acknowledgements section |
@@ -200,7 +201,7 @@ The converter supports the following Markdown extensions:
 - **Code listings with captions** — fenced div `::: listing-caption` for bilingual captions
 - **Syntax highlighting** — a fenced block with a language class (` ```c `, ` ```python `, …) gets coloured token-by-token; see below
 - **Image sizing** — `![](images/example.png){width="14cm"}`; ISPRAS limits figures to 14 cm
-- **Auto-numbered references** — `@ref:fig:label`, `@ref:tab:label`, `@ref:lst:label`, usable both inside captions and in running prose
+- **Auto-numbered references** — `@ref:fig:label`, `@ref:tab:label`, `@ref:lst:label`, usable both inside captions and in running prose; a part of a multi-part figure takes a tilde suffix, `@ref:fig:label~а` → «рис. 4а»
 - **Bibliography** — BibTeX `.bib` file with `[@Key]` citations in text
 - **Math formulas** — inline `$...$` and display `$$...$$`; wrap a display formula in `\begin{array}{r} ... \#(1) \end{array}` to get a right-aligned equation number
 - **Lists** — bulleted, nested, and both ordered styles (`1.` and `1)`) work as plain Markdown, with no extra markup
@@ -244,7 +245,7 @@ is written as ordinary prose (`_` below stands for the inserted space):
 | unit | `10 МБ`, `2007 г.` | `10_МБ` |
 | initials | `В. П. Иванников`, `Ермаков М. К.` | `В._П._Иванников` |
 | one-letter preposition | `в ядре`, `с учетом` | `в_ядре` |
-| dash | `охват --- качество` | `охват_— качество` |
+| dash | `охват -- качество` | `охват_– качество` |
 | hanging word | the last short word of a paragraph | `составляет_0,05.` |
 
 The rules run on the Pandoc AST rather than on the text: they never look inside code,

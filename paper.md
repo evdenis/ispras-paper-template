@@ -77,8 +77,8 @@ ispras_templates:
   # keywords_ru: '@none'
   # keywords_en: '@none' 
 
-  keywords_ru: 'защита информации, операционные системы, безопасность приложений, защита памяти, контроль целостности, изоляция, усиление защищенности'
-  keywords_en: 'information security, operating systems, application security, memory protection, integrity control, isolation, security hardening, hardening'
+  keywords_ru: 'защита информации; операционные системы; безопасность приложений; защита памяти; контроль целостности; изоляция; усиление защищенности.'
+  keywords_en: 'information security; operating systems; application security; memory protection; integrity control; isolation; security hardening; hardening.'
 
   acknowledgements_ru: 'Работа поддержана компанией Лаборатории Касперского в рамках проекта «Анализ мирового уровня техники по архитектурным средствам обеспечения доверия».'
   acknowledgements_en: 'The work was supported by Kaspersky Lab as part of the project "Analysis of world-class technology in architectural means of ensuring trust".'
@@ -127,6 +127,8 @@ Fig. @ref:fig:example. Image description.
 Cross-references also work in running prose.
 Ссылки на рисунок в тексте статьи должны иметь вид "рис. @ref:fig:example".
 Numbering is automatic and follows document order.
+A part of a multi-part figure takes a tilde suffix, which shares the number of that figure:
+"рис. @ref:fig:example~а" renders as "рис. 1а", and a comma is not used for it.
 
 --- Table with bilingual caption (captions first, table after) ---
 
