@@ -2,7 +2,7 @@ name: Build Paper
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
     paths:
       - 'paper.md'
       - 'bibliography.bib'
@@ -15,7 +15,7 @@ on:
       - 'scripts/test_check_layout.py'
       - '.github/workflows/**'
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
     paths:
       - 'paper.md'
       - 'bibliography.bib'
@@ -71,7 +71,7 @@ jobs:
       run: make test-layout
 
     - name: Install hunspell
-      run: sudo apt-get install -y hunspell hunspell-en-us hunspell-ru
+      run: sudo apt-get update && sudo apt-get install -y hunspell hunspell-en-us hunspell-ru
 
     - name: Spell check
       continue-on-error: true
@@ -106,7 +106,7 @@ jobs:
       run: make grammar LANGUAGETOOL_JAR="$(ls LanguageTool-*/languagetool-commandline.jar)"
 
     - name: Install PDF tooling
-      run: sudo apt-get install -y libreoffice ghostscript qpdf
+      run: sudo apt-get update && sudo apt-get install -y libreoffice ghostscript qpdf
 
     - name: Build and optimize paper
       run: make optimize-pdf
