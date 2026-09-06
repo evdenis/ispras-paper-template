@@ -13,6 +13,10 @@ on:
       - 'scripts/check-sentence-lines.test.mjs'
       - 'scripts/check_layout.py'
       - 'scripts/test_check_layout.py'
+      - 'scripts/watermarks-check.sh'
+      - 'scripts/strip-artifact-metadata.py'
+      - '.pre-commit-config.yaml'
+      - 'lib/watermarks-remover'
       - '.github/workflows/**'
   pull_request:
     branches: [ main ]
@@ -26,6 +30,10 @@ on:
       - 'scripts/check-sentence-lines.test.mjs'
       - 'scripts/check_layout.py'
       - 'scripts/test_check_layout.py'
+      - 'scripts/watermarks-check.sh'
+      - 'scripts/strip-artifact-metadata.py'
+      - '.pre-commit-config.yaml'
+      - 'lib/watermarks-remover'
       - '.github/workflows/**'
   workflow_dispatch:
 
@@ -70,6 +78,14 @@ jobs:
     - name: Test the layout report
       run: make test-layout
 
+    # Repo-wide gate, running the same config and severity rules as the local
+    # pre-commit hook. No cache: every hook is repo-local, so pre-commit builds
+    # no environments to cache.
+    - name: Check for provenance marks
+      run: |
+        python3 -m pip install --quiet --break-system-packages pre-commit
+        python3 -m pre_commit run --all-files --show-diff-on-failure
+
     - name: Install hunspell
       run: sudo apt-get update && sudo apt-get install -y hunspell hunspell-en-us hunspell-ru
 
@@ -106,10 +122,10 @@ jobs:
       run: make grammar LANGUAGETOOL_JAR="$(ls LanguageTool-*/languagetool-commandline.jar)"
 
     - name: Install PDF tooling
-      run: sudo apt-get update && sudo apt-get install -y libreoffice ghostscript qpdf
+      run: sudo apt-get update && sudo apt-get install -y libreoffice ghostscript qpdf libimage-exiftool-perl
 
     - name: Build and optimize paper
-      run: make optimize-pdf
+      run: make optimize-pdf strip-metadata
 
     - name: Report layout defects
       continue-on-error: true

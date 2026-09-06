@@ -1,5 +1,11 @@
 # Path to the https://github.com/ispras/proceedings-md checkout
 PROCEEDINGS_MD_DIR ?= proceedings-md
+# Path to the https://github.com/guillaumemeyer/watermarks-remover checkout
+WMR_DIR ?= lib/watermarks-remover
+WMR_SCRIPTS = $(WMR_DIR)/service/scripts
+# Exported so scripts/strip-artifact-metadata.py resolves the same checkout the
+# recipes probe when WMR_DIR is overridden.
+export WMR_DIR
 PYTHON ?= python3
 UV ?= uv
 ifneq ($(strip $(PROCEEDINGS_MD)),)
@@ -148,6 +154,41 @@ optimize-pdf: paper.pdf
 	final_size=$$(wc -c < paper.pdf | tr -d '[:space:]'); \
 	echo "Total: $$orig_size -> $$final_size bytes (saved $$(( orig_size - final_size )) bytes)"
 
+# Strip provenance metadata (document properties, XMP, C2PA) from the built
+# artifacts. Kept separate from optimize-pdf: that target manages size, this one
+# manages provenance, and it must run *after* optimize-pdf because Ghostscript
+# rewrites /Producer and the document ID.
+#
+# No prerequisites on purpose: paper.docx is FORCE-rebuilt, so depending on
+# paper.pdf here would rebuild the paper and throw the optimize-pdf pass away.
+# Chain the two goals instead -- .NOTPARALLEL serializes them:
+#     make optimize-pdf strip-metadata
+strip-metadata:
+	@if [ ! -d "$(WMR_SCRIPTS)" ]; then \
+		echo "Warning: watermarks-remover submodule not initialized, skipping. Run 'make setup'."; \
+		exit 0; \
+	fi; \
+	for artifact in paper.docx paper.pdf; do \
+		tag=$${artifact##*.}; \
+		if [ ! -f "$$artifact" ]; then \
+			echo "Warning: $$artifact not found, skipping metadata strip."; \
+			continue; \
+		fi; \
+		orig_size=$$(wc -c < "$$artifact" | tr -d '[:space:]'); \
+		rm -f "$$artifact.tmp"; \
+		if ! $(PYTHON) scripts/strip-artifact-metadata.py "$$artifact" -o "$$artifact.tmp"; then \
+			rm -f "$$artifact.tmp"; \
+			echo "Warning: could not strip $$artifact metadata, leaving it unchanged."; \
+		elif [ ! -s "$$artifact.tmp" ]; then \
+			rm -f "$$artifact.tmp"; \
+			echo "Warning: no $$artifact.tmp produced, leaving $$artifact unchanged."; \
+		else \
+			new_size=$$(wc -c < "$$artifact.tmp" | tr -d '[:space:]'); \
+			mv "$$artifact.tmp" "$$artifact"; \
+			echo "[$$tag] Metadata stripped: $$orig_size -> $$new_size bytes"; \
+		fi; \
+	done
+
 open: paper.docx
 	@if ! command -v "$(OPENER)" >/dev/null 2>&1; then \
 		echo "Error: document opener '$(OPENER)' not found. Set OPENER=/path/to/command to override." >&2; \
@@ -156,8 +197,22 @@ open: paper.docx
 	"$(OPENER)" "$<"
 
 clean:
-	rm -f paper.docx paper.docx.tmp paper.docx.tmp.tmp \
+	rm -f paper.md.tmp paper.docx paper.docx.tmp paper.docx.tmp.tmp \
 		paper.pdf paper.pdf.tmp paper.pdf.tmp.docx paper.pdf.tmp.pdf
+
+# The .claude/skills copy is vendored out of the pinned submodule, so bumping the
+# submodule would otherwise leave the agent-facing skill on stale rules while
+# check-marks, the pre-commit hook and CI move on. Re-vendor it after a bump.
+# install_skill.py --force leaves a .backup.<hash> directory behind, so clear the
+# target first.
+sync-skill:
+	@if [ ! -f "$(WMR_DIR)/install_skill.py" ]; then \
+		echo "Error: watermarks-remover submodule not initialized. Run 'make setup'." >&2; \
+		exit 1; \
+	fi
+	rm -rf .claude/skills/clean-user-facing-text
+	$(PYTHON) "$(WMR_DIR)/install_skill.py" --skill clean-user-facing-text \
+		--target claude-project --project-dir .
 
 setup:
 	git submodule update --init
@@ -178,6 +233,30 @@ check-sentence-lines:
 check-dashes:
 	node --test scripts/check-dashes.test.mjs
 	node scripts/check-dashes.mjs paper.md
+
+# Invisible Unicode and provenance marks. check_staged.py is the shared gate:
+# the same severity rules back this target, the pre-commit hook and CI, so all
+# three agree on what counts. Deliberate NO-BREAK SPACEs in the Russian
+# metadata (an initial or an abbreviation glued to what follows, e.g.
+# 'A.<NBSP>Solzhenitsyna', 'd.<NBSP>25') are typography, not marks: the gate
+# rates them informational, and --no-normalize-spaces stops clean-marks from
+# rewriting them to plain spaces.
+check-marks:
+	@if [ ! -f "$(WMR_SCRIPTS)/check_staged.py" ]; then \
+		echo "Error: watermarks-remover submodule not initialized. Run 'make setup'." >&2; \
+		exit 1; \
+	fi
+	$(PYTHON) "$(WMR_SCRIPTS)/check_staged.py" paper.md
+
+clean-marks:
+	@if [ ! -f "$(WMR_SCRIPTS)/clean_text.py" ]; then \
+		echo "Error: watermarks-remover submodule not initialized. Run 'make setup'." >&2; \
+		exit 1; \
+	fi
+	rm -f paper.md.tmp
+	$(PYTHON) "$(WMR_SCRIPTS)/clean_text.py" paper.md -o paper.md.tmp --no-normalize-spaces --stats
+	@test -s paper.md.tmp || { rm -f paper.md.tmp; echo "Error: clean_text.py did not create paper.md.tmp." >&2; exit 1; }
+	mv paper.md.tmp paper.md
 
 test-layout:
 	$(PYTHON) -m unittest scripts/test_check_layout.py
@@ -242,7 +321,7 @@ grammar:
 count:
 	@sed '1,/^---$$/d' paper.md | sed '/^<!--/,/-->$$/d' | wc -w
 
-validate: lint check-sentence-lines check-dashes test-layout spell check-links grammar
+validate: lint check-sentence-lines check-dashes check-marks test-layout spell check-links grammar
 
 FORCE:
 
@@ -253,13 +332,17 @@ help:
 	@echo "  make optimize-pdf    — Rebuild PDF, then optimize with Ghostscript + qpdf"
 	@echo "  make optimize-pdf-gs — Rebuild PDF, then optimize with Ghostscript only"
 	@echo "  make optimize-pdf-qpdf — Rebuild PDF, then optimize with qpdf only"
+	@echo "  make strip-metadata — Strip provenance metadata from built paper.docx/paper.pdf (run after optimize-pdf)"
 	@echo "  make open         — Force a fresh build, then open paper.docx"
 	@echo "  make clean        — Remove generated files"
-	@echo "  make setup        — Initialize submodule and install dependencies"
+	@echo "  make setup        — Initialize submodules and install dependencies"
+	@echo "  make sync-skill   — Re-vendor .claude/skills from the pinned submodule"
 	@echo "  make watch        — Auto-rebuild on paper, image, or converter changes"
 	@echo "  make lint         — Run markdownlint on paper.md"
 	@echo "  make check-sentence-lines — Enforce one prose sentence per source line"
 	@echo "  make check-dashes — Enforce the en dash the journal sets"
+	@echo "  make check-marks  — Fail on invisible Unicode / provenance marks in paper.md"
+	@echo "  make clean-marks  — Strip those marks from paper.md in place"
 	@echo "  make test-layout  — Unit-test the layout report"
 	@echo "  make check-layout — Report page-breaking defects in paper.pdf"
 	@echo "  make spell        — Run hunspell spell checker on paper.md"
@@ -270,6 +353,7 @@ help:
 	@echo "  make help         — Show this help message"
 
 .PHONY: FORCE default build pdf optimize-pdf optimize-pdf-gs optimize-pdf-qpdf \
-	optimize-pdf-gs-current optimize-pdf-qpdf-current open clean setup watch \
-	lint check-sentence-lines test-layout check-layout spell grammar \
-	check-links count validate help
+	optimize-pdf-gs-current optimize-pdf-qpdf-current strip-metadata \
+	open clean setup sync-skill watch \
+	lint check-sentence-lines check-dashes check-marks clean-marks test-layout \
+	check-layout spell grammar check-links count validate help

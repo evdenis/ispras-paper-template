@@ -28,5 +28,3 @@ __pycache__/
 # LanguageTool (downloaded locally for grammar checking)
 LanguageTool-*/
 lt.zip
-
-CLAUDE.md

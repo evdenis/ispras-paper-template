@@ -47,6 +47,8 @@ This project uses [ispras/proceedings-md](https://github.com/ispras/proceedings-
 | ghostscript | any | `brew install ghostscript` | `sudo apt install ghostscript` | `make optimize-pdf`, `make optimize-pdf-gs` |
 | qpdf | any | `brew install qpdf` | `sudo apt install qpdf` | `make optimize-pdf`, `make optimize-pdf-qpdf` |
 | pdftotext | any | `brew install poppler` | `sudo apt install poppler-utils` | Git diff for PDFs (see below) |
+| exiftool | any | `brew install exiftool` | `sudo apt install libimage-exiftool-perl` | `make strip-metadata`, which falls back to a best-effort pure-Python strip without it |
+| [pre-commit](https://pre-commit.com/) | any | `brew install pre-commit` | `pip install pre-commit` | The provenance-mark commit hook (see below) |
 | [uv](https://docs.astral.sh/uv/) | any | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `make check-layout`, which runs `check_layout.py` with `pdfplumber` |
 
 On macOS, Homebrew installs the Hunspell executable without dictionaries. Install the required English and Russian dictionaries in the user dictionary directory:
@@ -72,7 +74,7 @@ The final command should print only `ошипка`.
    cd ispras-paper-template
    ```
 
-2. Initialize the submodule and build the converter:
+2. Initialize the submodules and build the converter:
    ```bash
    make setup
    ```
@@ -92,12 +94,16 @@ The final command should print only `ошипка`.
 | `make optimize-pdf` | Rebuild `paper.pdf`, then optimize with Ghostscript + qpdf |
 | `make optimize-pdf-gs` | Rebuild `paper.pdf`, then optimize with Ghostscript |
 | `make optimize-pdf-qpdf` | Rebuild `paper.pdf`, then optimize with qpdf |
+| `make strip-metadata` | Strip provenance metadata from the built `paper.docx` and `paper.pdf` (run after `make optimize-pdf`) |
 | `make clean` | Remove generated files |
-| `make setup` | Initialize submodule and install npm dependencies |
+| `make setup` | Initialize submodules and install npm dependencies |
+| `make sync-skill` | Re-vendor `.claude/skills/` from the pinned submodule (run after bumping it) |
 | `make watch` | Auto-rebuild on paper, bibliography, image, or converter changes |
 | `make lint` | Run markdownlint on `paper.md` |
 | `make check-sentence-lines` | Enforce one prose sentence per source line in `paper.md` |
 | `make check-dashes` | Enforce the en dash the journal sets, never an em dash |
+| `make check-marks` | Fail if `paper.md` carries invisible Unicode or AI/C2PA provenance marks |
+| `make clean-marks` | Strip those marks from `paper.md` in place, preserving deliberate NO-BREAK SPACEs |
 | `make test-layout` | Unit-test the layout report |
 | `make check-layout` | Rebuild `paper.pdf` and report page-breaking defects in it |
 | `make spell` | Run hunspell spell checker on the prose of `paper.md`, with `spelling.dict` as the project word list |
@@ -108,6 +114,7 @@ The final command should print only `ошипка`.
 | `make help` | Print all available targets with descriptions |
 
 Platform commands can be overridden when installed in a non-standard location, for example: `make open OPENER=/path/to/opener`, `make pdf LIBREOFFICE=/path/to/soffice`, or `make grammar LANGUAGETOOL=/path/to/languagetool`.
+
 The converter checkout defaults to `proceedings-md` and can be overridden with
 `PROCEEDINGS_MD_DIR=/path/to/proceedings-md`. Both `make build` and `make watch`
 track its TypeScript sources, build configuration, and DOCX reference template;
@@ -126,6 +133,56 @@ Example:
 make setup   # first-time setup
 make build   # build the paper
 ```
+
+### Provenance marks
+
+[watermarks-remover](https://github.com/guillaumemeyer/watermarks-remover) is
+pinned as the `lib/watermarks-remover` submodule and covers two things the other
+checks miss.
+
+**Invisible characters in the source.** Zero-width spaces, bidirectional marks
+and tag characters pass straight through markdownlint, hunspell and
+LanguageTool, and reach the submitted DOCX intact. `make check-marks` fails on
+them and is part of `make validate`; `make clean-marks` strips them.
+
+Deliberate NO-BREAK SPACEs are *not* marks. The Russian metadata glues an
+initial or an abbreviation to what follows — `А.<NBSP>Солженицына`,
+`д.<NBSP>25` — and the converter adds more of its own. The gate rates these
+informational, and `make clean-marks` passes `--no-normalize-spaces` so they
+survive. Do not run the upstream `clean_file.py --in-place` on `paper.md` or on
+a built DOCX: it rewrites every one of them to a plain space.
+The `PostToolUse` hook rewrites that suggestion out of its own reports, pointing
+at `make clean-marks` instead.
+
+To gate commits as well, install the hook once:
+
+```bash
+pre-commit install
+```
+
+It runs across the whole repository, not just `paper.md`. CI runs the same
+config with `pre-commit run --all-files`.
+
+**Metadata in the artifacts.** `make strip-metadata` drops document properties,
+the XMP packet and any C2PA manifest from the built `paper.docx` and
+`paper.pdf`. Run it after `make optimize-pdf` — Ghostscript rewrites
+`/Producer` and the document ID, so stripping first would be undone:
+
+```bash
+make optimize-pdf strip-metadata
+```
+
+Install `exiftool` for a more thorough PDF strip; without it the pass is
+pure-Python and best-effort. Note that OOXML build timestamps in
+`docProps/core.xml` are not removed.
+
+Claude Code sessions in this repository also load the
+`clean-user-facing-text` skill from `.claude/skills/`, which carries its own
+copy of the checker and so works without the submodule, and a `PostToolUse`
+hook that reports marks in files the agent writes. The hook is a no-op when
+the submodule is not initialized. The skill is vendored out of the
+submodule rather than read from it, so run `make sync-skill` after bumping the
+pin to keep it in step with `make check-marks` and the commit hook.
 
 ## Downloading the Latest Build
 
@@ -313,6 +370,7 @@ list: `make spell SPELLING_DICT=/path/to/words.dict`.
 - **Pandoc not found** — install Pandoc with `brew install pandoc` (macOS), `sudo apt install pandoc` (Debian/Ubuntu), or see [pandoc.org](https://pandoc.org/installing.html)
 - **Word shows corruption warning** — this is a known false alarm; click "Yes" to open the file (see [proceedings-md README](https://github.com/ispras/proceedings-md#readme))
 - **Submodule not initialized** — run `make setup` or `git submodule update --init`
+- **`make check-marks` or the pre-commit hook errors out** — the `lib/watermarks-remover` submodule is missing; run `make setup`
 - **File watcher not found** — install `fswatch` with `brew install fswatch` (macOS) or `inotify-tools` with `sudo apt install inotify-tools` (Debian/Ubuntu)
 - **Hunspell or dictionaries not found** — follow the macOS dictionary steps above, or install `hunspell hunspell-en-us hunspell-ru` on Debian/Ubuntu
 - **LanguageTool not found** — use `brew install languagetool` on macOS, or download the standalone archive and set `LANGUAGETOOL_JAR=/path/to/languagetool-commandline.jar`

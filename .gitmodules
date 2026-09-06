@@ -2,3 +2,8 @@
 	path = proceedings-md
 	url = https://github.com/evdenis/proceedings-md.git
 	ignore = dirty
+[submodule "lib/watermarks-remover"]
+	path = lib/watermarks-remover
+	url = https://github.com/guillaumemeyer/watermarks-remover.git
+	ignore = dirty
+	shallow = true
