@@ -24,8 +24,8 @@ endif
 PAPER_ASSETS := $(shell find images -type f 2>/dev/null)
 PAPER_SOURCES := paper.md $(wildcard bibliography.bib) $(PAPER_ASSETS)
 
-# Project word list for 'make spell': terms the system dictionaries do not know.
-# One word per line; hunspell tolerates the file being absent.
+# Project word list for spelling and grammar: terms the system dictionaries do not know.
+# One word per line; both checks tolerate the file being absent.
 SPELLING_DICT ?= spelling.dict
 
 # Path to LanguageTool command-line JAR
@@ -302,17 +302,13 @@ check-links:
 
 grammar:
 	@if command -v "$(LANGUAGETOOL)" >/dev/null 2>&1; then \
-		sed '1,/^---$$/d' paper.md \
-			| sed '/^<!--/,/-->$$/d' \
-			| "$(LANGUAGETOOL)" --autoDetect -; \
+		node scripts/check-grammar.mjs paper.md "$(SPELLING_DICT)" "$(LANGUAGETOOL)"; \
 	elif [ -f "$(LANGUAGETOOL_JAR)" ]; then \
 		if ! command -v java >/dev/null 2>&1; then \
 			echo "Error: Java not found. Install Java 17+ or install LanguageTool with 'brew install languagetool'." >&2; \
 			exit 1; \
 		fi; \
-		sed '1,/^---$$/d' paper.md \
-			| sed '/^<!--/,/-->$$/d' \
-			| java -jar "$(LANGUAGETOOL_JAR)" --autoDetect -; \
+		node scripts/check-grammar.mjs paper.md "$(SPELLING_DICT)" java -jar "$(LANGUAGETOOL_JAR)"; \
 	else \
 		echo "Error: LanguageTool not found. Install with 'brew install languagetool' or set LANGUAGETOOL_JAR=/path/to/languagetool-commandline.jar." >&2; \
 		exit 1; \
@@ -321,7 +317,10 @@ grammar:
 count:
 	@sed '1,/^---$$/d' paper.md | sed '/^<!--/,/-->$$/d' | wc -w
 
-validate: lint check-sentence-lines check-dashes check-marks test-layout spell check-links grammar
+test-grammar:
+	node --test scripts/check-grammar.test.mjs
+
+validate: lint check-sentence-lines check-dashes check-marks test-layout test-grammar spell check-links grammar
 
 FORCE:
 
@@ -348,6 +347,7 @@ help:
 	@echo "  make spell        — Run hunspell spell checker on paper.md"
 	@echo "  make check-links  — Check links in paper.md"
 	@echo "  make grammar      — Run LanguageTool grammar checker on paper.md"
+	@echo "  make test-grammar — Test grammar input and dictionary filtering"
 	@echo "  make count        — Word count of paper body (excluding YAML frontmatter)"
 	@echo "  make validate     — Run all source checks listed above"
 	@echo "  make help         — Show this help message"
@@ -356,4 +356,4 @@ help:
 	optimize-pdf-gs-current optimize-pdf-qpdf-current strip-metadata \
 	open clean setup sync-skill watch \
 	lint check-sentence-lines check-dashes check-marks clean-marks test-layout \
-	check-layout spell grammar check-links count validate help
+	check-layout spell grammar test-grammar check-links count validate help

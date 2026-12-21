@@ -11,6 +11,8 @@ on:
       - 'Makefile'
       - 'scripts/check-sentence-lines.mjs'
       - 'scripts/check-sentence-lines.test.mjs'
+      - 'scripts/check-grammar.mjs'
+      - 'scripts/check-grammar.test.mjs'
       - 'scripts/check_layout.py'
       - 'scripts/test_check_layout.py'
       - 'scripts/watermarks-check.sh'
@@ -28,6 +30,8 @@ on:
       - 'Makefile'
       - 'scripts/check-sentence-lines.mjs'
       - 'scripts/check-sentence-lines.test.mjs'
+      - 'scripts/check-grammar.mjs'
+      - 'scripts/check-grammar.test.mjs'
       - 'scripts/check_layout.py'
       - 'scripts/test_check_layout.py'
       - 'scripts/watermarks-check.sh'
@@ -77,6 +81,9 @@ jobs:
 
     - name: Test the layout report
       run: make test-layout
+
+    - name: Test the grammar checker
+      run: make test-grammar
 
     # Repo-wide gate, running the same config and severity rules as the local
     # pre-commit hook. No cache: every hook is repo-local, so pre-commit builds

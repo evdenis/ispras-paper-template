@@ -95,9 +95,9 @@ make validate
 ```
 
 This covers Markdown linting, sentence-per-line formatting, dashes, invisible
-Unicode and provenance marks, layout-checker tests, spelling, links, and
-grammar. Run an individual target from `Makefile` when only a focused check or
-rerun is needed.
+Unicode and provenance marks, layout- and grammar-checker tests, spelling,
+links, and grammar. Run an individual target from `Makefile` when only a
+focused check or rerun is needed.
 
 `make validate` does not inspect the paginated document. After a change that
 can affect pagination, run `make check-layout`; it rebuilds `paper.pdf` and

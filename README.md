@@ -108,6 +108,7 @@ The final command should print only `ошипка`.
 | `make check-layout` | Rebuild `paper.pdf` and report page-breaking defects in it |
 | `make spell` | Run hunspell spell checker on the prose of `paper.md`, with `spelling.dict` as the project word list |
 | `make grammar` | Run LanguageTool grammar checker on `paper.md` using its command or standalone JAR |
+| `make test-grammar` | Test prose extraction, dictionary filtering and grammar-check failures |
 | `make check-links` | Validate links in `paper.md` |
 | `make count` | Word count of paper body (excluding YAML frontmatter) |
 | `make validate` | Run all source checks, including sentence-per-line validation |
@@ -364,6 +365,32 @@ Coccinelle
 The file ships with a few such words and is kept under version control, so the check means
 the same thing for every author and in continuous integration. To use a different word
 list: `make spell SPELLING_DICT=/path/to/words.dict`.
+
+## Grammar Checking
+
+`make grammar` uses LanguageTool to check the Russian body of `paper.md`.
+For the local standalone installation, run:
+
+```bash
+make grammar LANGUAGETOOL_JAR=LanguageTool-6.6/languagetool-commandline.jar
+```
+
+Pandoc extracts prose from the Markdown, retaining headings, captions, table cells,
+and link text. Metadata, comments, code blocks, and image paths are excluded;
+inline code, formulas, citations, and cross-references use neutral placeholders.
+The checker removes indentation and table padding introduced by the plain-text writer.
+English metadata needs a separate English-language review.
+
+`spelling.dict` also supplies exact-word spelling exceptions for LanguageTool.
+These exceptions do not suppress grammar or repeated-word findings. One narrowly
+scoped exception in `scripts/check-grammar.mjs` handles a LanguageTool 6.6 false
+positive on «(см. раздел …)»; other uses of that rule remain checked. Add further
+exceptions there, each limited to the reviewed phrase and covered by a test.
+
+Findings include their rule, context, and suggested corrections. The command exits
+with status 1 for unresolved findings and status 2 for checker failures; both fail
+`make grammar`. `make test-grammar` tests extraction and filtering and also runs
+as part of `make validate`.
 
 ## Troubleshooting
 
