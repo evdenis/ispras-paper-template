@@ -289,7 +289,7 @@ Listings are syntax-highlighted when the fence carries a language class known to
 (` ```c `, ` ```python `, …; run `pandoc --list-highlight-languages` for the full list).
 The colours are deliberately colour-only — no bold, no italic — because the journal
 requires listings to be set in upright, non-bold Courier New. For a language Pandoc does
-not know, put a [KDE syntax file](https://docs.kde.org/stable5/en/kate/katepart/highlight.html)
+not know, put a [KDE syntax file](https://docs.kde.org/stable_kf6/en/kate/katepart/highlight.html)
 into a `syntax/` directory next to `paper.md`: every `syntax/*.xml` is passed to Pandoc,
 and a fence class matching the file's language name picks it up
 (see `proceedings-md/sample/syntax/demo.xml` for a minimal example).
