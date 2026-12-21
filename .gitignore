@@ -25,6 +25,9 @@ node_modules/
 # Python
 __pycache__/
 
+# Local research checkouts and downloaded source data
+/research/
+
 # LanguageTool (downloaded locally for grammar checking)
 LanguageTool-*/
 lt.zip

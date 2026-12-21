@@ -31,6 +31,24 @@ when useful, but do not commit them.
   for the particular paper and its subject area.
 - Verify every factual claim and every cited source.
 
+## Research Sources and Evidence
+
+Keep local checkouts of related projects and downloaded source data in
+`research/`. Git ignores the directory: these are research inputs, not build
+dependencies or submodules of the paper. Fetch only what the current claim or
+experiment requires.
+
+- Describe how a tool behaves from its source at an identified commit, not from
+  this paper or an old release description.
+- Record the upstream URL, exact commit, tag or branch, retrieval date, and the
+  command or query behind every mutable measurement. Recompute counts instead
+  of copying an undated value.
+- If sources disagree, report and investigate the discrepancy. Do not silently
+  select the value that best supports the text.
+- A URL in project notes is research guidance, not a publication citation. Add
+  each source the paper uses to `bibliography.bib`, cite it from `paper.md`, and
+  keep its bibliographic data and access date accurate.
+
 ## Editing Conventions
 
 - Edit `paper.md`, never the generated DOCX or PDF.
@@ -108,6 +126,7 @@ For repository documentation changes, lint the changed Markdown files directly:
 ```bash
 npx markdownlint-cli2 README.md AGENTS.md
 npx markdown-link-check README.md --config .markdown-link-check.json
+npx markdown-link-check AGENTS.md --config .markdown-link-check.json
 ```
 
 Before handing off a paper change, run `make build` in addition to the relevant

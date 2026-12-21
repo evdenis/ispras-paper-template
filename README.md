@@ -164,6 +164,18 @@ pre-commit install
 It runs across the whole repository, not just `paper.md`. CI runs the same
 config with `pre-commit run --all-files`.
 
+Figures are checked too. Matplotlib writes a `<metadata>` block naming itself
+and the creation date into every SVG, which the gate rejects. Save the figure
+without it:
+
+```python
+plt.savefig("images/figure.svg",
+            metadata=dict.fromkeys(("Creator", "Date", "Format", "Type")))
+```
+
+For an SVG that is already saved, delete the `<metadata>` element; it is not
+rendered.
+
 **Metadata in the artifacts.** `make strip-metadata` drops document properties,
 the XMP packet and any C2PA manifest from the built `paper.docx` and
 `paper.pdf`. Run it after `make optimize-pdf` — Ghostscript rewrites
