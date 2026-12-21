@@ -124,6 +124,19 @@ jobs:
     - name: Install PDF tooling
       run: sudo apt-get update && sudo apt-get install -y libreoffice ghostscript qpdf libimage-exiftool-perl
 
+    # Ubuntu 26.04 confines gs and qpdf with AppArmor profiles that let them
+    # write only files with a document extension under $HOME. That denies the
+    # Makefile's paper.pdf.tmp and the *.qpdf-tmp file that watermarks-remover
+    # writes during its structural rewrite, so unload both on this throwaway
+    # runner.
+    - name: Lift AppArmor confinement of gs and qpdf
+      run: |
+        for profile in gs qpdf; do
+          if [ -f "/etc/apparmor.d/$profile" ]; then
+            sudo apparmor_parser -R "/etc/apparmor.d/$profile"
+          fi
+        done
+
     - name: Build and optimize paper
       run: make optimize-pdf strip-metadata
 
