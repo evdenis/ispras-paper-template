@@ -28,12 +28,15 @@ This project uses [ispras/proceedings-md](https://github.com/ispras/proceedings-
 | Software | Version | Install (macOS) | Install (Debian/Ubuntu) |
 |---|---|---|---|
 | LibreOffice | any recent | `brew install --cask libreoffice` | `sudo apt install libreoffice` |
+| qpdf | 11+ | `brew install qpdf` | `sudo apt install qpdf` |
+
+qpdf strips the PDF's metadata and checks the result.
 
 #### Validation (`make validate`)
 
 | Software | Version | Install (macOS) | Install (Debian/Ubuntu) | Used by |
 |---|---|---|---|---|
-| Python | 3.11+ | Preinstalled, or `brew install python` | `sudo apt install python3` | `make test-layout` |
+| Python | 3.11+ | Preinstalled, or `brew install python` | `sudo apt install python3` | The metadata checks, also run by `make build`; `make test-layout` |
 | hunspell | any recent | `brew install hunspell` (then install dictionaries below) | `sudo apt install hunspell hunspell-en-us hunspell-ru` | `make spell` |
 | Java (JRE/JDK) | 17+ | Included by `brew install languagetool`, or `brew install openjdk@17` | `sudo apt install openjdk-17-jre` | `make grammar` with a standalone JAR |
 | [LanguageTool](https://languagetool.org/download/) | stable | `brew install languagetool` | Download and unzip [LanguageTool-stable.zip](https://languagetool.org/download/LanguageTool-stable.zip) | `make grammar` |
@@ -45,10 +48,8 @@ This project uses [ispras/proceedings-md](https://github.com/ispras/proceedings-
 | Software | Version | Install (macOS) | Install (Debian/Ubuntu) | Used by |
 |---|---|---|---|---|
 | ghostscript | any | `brew install ghostscript` | `sudo apt install ghostscript` | `make optimize-pdf`, `make optimize-pdf-gs` |
-| qpdf | any | `brew install qpdf` | `sudo apt install qpdf` | `make optimize-pdf`, `make optimize-pdf-qpdf` |
 | pdftotext | any | `brew install poppler` | `sudo apt install poppler-utils` | Git diff for PDFs (see below) |
-| exiftool | any | `brew install exiftool` | `sudo apt install libimage-exiftool-perl` | `make strip-metadata`, which falls back to a best-effort pure-Python strip without it |
-| [pre-commit](https://pre-commit.com/) | any | `brew install pre-commit` | `pip install pre-commit` | The provenance-mark commit hook (see below) |
+| [pre-commit](https://pre-commit.com/) | any | `brew install pre-commit` | `pip install pre-commit` | The commit hooks for provenance marks and figure metadata (see below) |
 | [uv](https://docs.astral.sh/uv/) | any | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `make check-layout`, which runs `check_layout.py` with `pdfplumber` |
 
 On macOS, Homebrew installs the Hunspell executable without dictionaries. Install the required English and Russian dictionaries in the user dictionary directory:
@@ -94,16 +95,19 @@ The final command should print only `ошипка`.
 | `make optimize-pdf` | Rebuild `paper.pdf`, then optimize with Ghostscript + qpdf |
 | `make optimize-pdf-gs` | Rebuild `paper.pdf`, then optimize with Ghostscript |
 | `make optimize-pdf-qpdf` | Rebuild `paper.pdf`, then optimize with qpdf |
-| `make strip-metadata` | Strip provenance metadata from the built `paper.docx` and `paper.pdf` (run after `make optimize-pdf`) |
+| `make check-metadata` | Fail if the built `paper.docx` or `paper.pdf` carries metadata |
 | `make clean` | Remove generated files |
 | `make setup` | Initialize submodules and install npm dependencies |
-| `make sync-skill` | Re-vendor `.claude/skills/` from the pinned submodule (run after bumping it) |
+| `make sync-skills` | Re-vendor `.claude/skills/` at the commits pinned in `scripts/skills.json` |
 | `make watch` | Auto-rebuild on paper, bibliography, image, or converter changes |
 | `make lint` | Run markdownlint on `paper.md` |
 | `make check-sentence-lines` | Enforce one prose sentence per source line in `paper.md` |
 | `make check-dashes` | Enforce the en dash the journal sets, never an em dash |
-| `make check-marks` | Fail if `paper.md` carries invisible Unicode or AI/C2PA provenance marks |
+| `make check-marks` | Fail if `paper.md` carries invisible Unicode, look-alike letters or AI/C2PA provenance marks |
 | `make clean-marks` | Strip those marks from `paper.md` in place, preserving deliberate NO-BREAK SPACEs |
+| `make check-figures` | Fail if a figure in `images/` carries metadata |
+| `make clean-figures` | Strip figure metadata in place, without re-encoding |
+| `make test-metadata` | Unit-test the metadata and look-alike letter scripts |
 | `make test-layout` | Unit-test the layout report |
 | `make check-layout` | Rebuild `paper.pdf` and report page-breaking defects in it |
 | `make spell` | Run hunspell spell checker on the prose of `paper.md`, with `spelling.dict` as the project word list |
@@ -135,16 +139,24 @@ make setup   # first-time setup
 make build   # build the paper
 ```
 
-### Provenance marks
+### Metadata and provenance marks
 
-[watermarks-remover](https://github.com/guillaumemeyer/watermarks-remover) is
-pinned as the `lib/watermarks-remover` submodule and covers two things the other
-checks miss.
+`make build` and `make pdf` strip metadata from what they produce and then check
+the result. If anything is left, or a tool they need is missing, the build fails
+and the previous `paper.docx` or `paper.pdf` stays in place.
 
-**Invisible characters in the source.** Zero-width spaces, bidirectional marks
-and tag characters pass straight through markdownlint, hunspell and
-LanguageTool, and reach the submitted DOCX intact. `make check-marks` fails on
-them and is part of `make validate`; `make clean-marks` strips them.
+[watermarks-remover](https://github.com/guillaumemeyer/watermarks-remover),
+pinned as the `lib/watermarks-remover` submodule, does part of the work. The
+scripts in `scripts/` cover what it leaves behind and do the checking.
+
+**Invisible characters and look-alike letters in the source.** Zero-width
+spaces, bidirectional marks and tag characters pass straight through
+markdownlint, hunspell and LanguageTool, and reach the submitted DOCX intact. So
+do Latin letters inside Russian words. `make check-marks` fails on them and is
+part of `make validate`; `make clean-marks` fixes them. Formulas and code are
+exempt from the look-alike check, since a Latin variable often has a Cyrillic
+index. List a symbol of that kind in `spelling.dict` if it has to stand in the
+prose, but prefer writing it as a formula.
 
 Deliberate NO-BREAK SPACEs are *not* marks. The Russian metadata glues an
 initial or an abbreviation to what follows — `А.<NBSP>Солженицына`,
@@ -155,47 +167,56 @@ a built DOCX: it rewrites every one of them to a plain space.
 The `PostToolUse` hook rewrites that suggestion out of its own reports, pointing
 at `make clean-marks` instead.
 
-To gate commits as well, install the hook once:
+**Figures.** Pandoc copies figures into the DOCX byte for byte, along with
+whatever the plotting tool, editor or image generator wrote into them. The build
+therefore stops on a figure that carries metadata. Clean the figures with:
+
+```bash
+make clean-figures
+```
+
+It works in place on the PNG, JPEG and SVG files in `images/` and does not
+re-encode pixels. An SVG loses its editor data, titles, descriptions and unused
+ids, so keep editable originals outside `images/`. ICC colour profiles and the
+JPEG orientation are kept, because the picture depends on them; a screenshot's
+profile may name the display it was taken on. Convert other formats to one of
+these three.
+
+**Built artifacts.** The DOCX loses its document properties, timestamps, revision
+ids and image paths; the PDF loses its properties and XMP packets. The check also
+fails on what cannot be removed safely, such as the author of a comment. The
+PDF keeps a document ID, which is a random number. To check the files you are
+about to submit, for example after opening them in Word, run:
+
+```bash
+make check-metadata
+```
+
+To gate commits as well, install the hooks once:
 
 ```bash
 pre-commit install
 ```
 
-It runs across the whole repository, not just `paper.md`. CI runs the same
-config with `pre-commit run --all-files`.
+They cover provenance marks across the repository and metadata in `images/`. CI
+runs the same config with `pre-commit run --all-files`.
 
-Figures are checked too. Matplotlib writes a `<metadata>` block naming itself
-and the creation date into every SVG, which the gate rejects. Save the figure
-without it:
+### Agent skills
 
-```python
-plt.savefig("images/figure.svg",
-            metadata=dict.fromkeys(("Creator", "Date", "Format", "Type")))
-```
+Two skills for editing prose are vendored in `.claude/skills/`, and Claude Code
+loads them in this repository:
 
-For an SVG that is already saved, delete the `<metadata>` element; it is not
-rendered.
+| Skill | Language | Upstream |
+|---|---|---|
+| `humanizer-ru` | Russian | [Vladimir-Human/humanizer-ru](https://github.com/Vladimir-Human/humanizer-ru) |
+| `avoid-ai-writing` | English | [conorbronsdon/avoid-ai-writing](https://github.com/conorbronsdon/avoid-ai-writing) |
 
-**Metadata in the artifacts.** `make strip-metadata` drops document properties,
-the XMP packet and any C2PA manifest from the built `paper.docx` and
-`paper.pdf`. Run it after `make optimize-pdf` — Ghostscript rewrites
-`/Producer` and the document ID, so stripping first would be undone:
+`AGENTS.md` says how to apply them to a paper. The skills are pinned to commits
+in `scripts/skills.json`. To update one, read the upstream changes, edit its
+`version` and `commit`, and run `make sync-skills`.
 
-```bash
-make optimize-pdf strip-metadata
-```
-
-Install `exiftool` for a more thorough PDF strip; without it the pass is
-pure-Python and best-effort. Note that OOXML build timestamps in
-`docProps/core.xml` are not removed.
-
-Claude Code sessions in this repository also load the
-`clean-user-facing-text` skill from `.claude/skills/`, which carries its own
-copy of the checker and so works without the submodule, and a `PostToolUse`
-hook that reports marks in files the agent writes. The hook is a no-op when
-the submodule is not initialized. The skill is vendored out of the
-submodule rather than read from it, so run `make sync-skill` after bumping the
-pin to keep it in step with `make check-marks` and the commit hook.
+A `PostToolUse` hook also reports provenance marks in files the agent writes. It
+does nothing until `make setup` has initialized the submodule.
 
 ## Downloading the Latest Build
 
@@ -409,7 +430,8 @@ as part of `make validate`.
 - **Pandoc not found** — install Pandoc with `brew install pandoc` (macOS), `sudo apt install pandoc` (Debian/Ubuntu), or see [pandoc.org](https://pandoc.org/installing.html)
 - **Word shows corruption warning** — this is a known false alarm; click "Yes" to open the file (see [proceedings-md README](https://github.com/ispras/proceedings-md#readme))
 - **Submodule not initialized** — run `make setup` or `git submodule update --init`
-- **`make check-marks` or the pre-commit hook errors out** — the `lib/watermarks-remover` submodule is missing; run `make setup`
+- **`make build`, `make check-marks` or the pre-commit hook reports a missing submodule** — run `make setup` to initialize `lib/watermarks-remover`
+- **The build stops on a figure** — run `make clean-figures` and review the change
 - **File watcher not found** — install `fswatch` with `brew install fswatch` (macOS) or `inotify-tools` with `sudo apt install inotify-tools` (Debian/Ubuntu)
 - **Hunspell or dictionaries not found** — follow the macOS dictionary steps above, or install `hunspell hunspell-en-us hunspell-ru` on Debian/Ubuntu
 - **LanguageTool not found** — use `brew install languagetool` on macOS, or download the standalone archive and set `LANGUAGETOOL_JAR=/path/to/languagetool-commandline.jar`
