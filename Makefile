@@ -3,8 +3,8 @@ PROCEEDINGS_MD_DIR ?= proceedings-md
 # Path to the https://github.com/guillaumemeyer/watermarks-remover checkout
 WMR_DIR ?= lib/watermarks-remover
 WMR_SCRIPTS = $(WMR_DIR)/service/scripts
-# Exported so scripts/strip-artifact-metadata.py resolves the same checkout the
-# recipes probe when WMR_DIR is overridden.
+# Exported so scripts/artifact_metadata.py resolves the same checkout the recipes
+# probe when WMR_DIR is overridden.
 export WMR_DIR
 PYTHON ?= python3
 UV ?= uv
@@ -24,8 +24,8 @@ endif
 PAPER_ASSETS := $(shell find images -type f 2>/dev/null)
 PAPER_SOURCES := paper.md $(wildcard bibliography.bib) $(PAPER_ASSETS)
 
-# Project word list for spelling and grammar: terms the system dictionaries do not know.
-# One word per line; both checks tolerate the file being absent.
+# Project word list for the spelling, grammar and look-alike letter checks: terms
+# the system dictionaries do not know. One word per line; the file may be absent.
 SPELLING_DICT ?= spelling.dict
 
 # Path to LanguageTool command-line JAR
@@ -58,14 +58,18 @@ default: build
 
 build: paper.docx
 
-paper.docx: $(PAPER_SOURCES) $(PROCEEDINGS_MD_INPUTS) FORCE
+# Every artifact is stripped of metadata and checked while it is still staged, so
+# a paper.docx or paper.pdf that exists has passed. Figures are checked first:
+# Pandoc embeds them byte for byte.
+paper.docx: $(PAPER_SOURCES) $(PROCEEDINGS_MD_INPUTS) check-figures FORCE
 	rm -f "$@.tmp" "$@.tmp.tmp"
 	@if ! $(PROCEEDINGS_MD_CONVERT) "$(abspath $<)" "$(abspath $@).tmp"; then \
 		rm -f "$@.tmp" "$@.tmp.tmp"; \
 		exit 1; \
 	fi
 	@test -f "$@.tmp" || { rm -f "$@.tmp.tmp"; echo "Error: converter did not create $@.tmp." >&2; exit 1; }
-	mv "$@.tmp" "$@"
+	@$(PYTHON) scripts/artifact_metadata.py strip "$@.tmp" -o "$@"; \
+		status=$$?; rm -f "$@.tmp"; exit $$status
 
 pdf: paper.pdf
 
@@ -81,36 +85,43 @@ paper.pdf: paper.docx
 		exit 1; \
 	fi
 	@test -f "$@.tmp.pdf" || { rm -f "$@.tmp.docx"; echo "Error: LibreOffice did not create $@.tmp.pdf." >&2; exit 1; }
-	mv "$@.tmp.pdf" "$@"
-	rm -f "$@.tmp.docx"
+	@$(PYTHON) scripts/artifact_metadata.py strip "$@.tmp.pdf" -o "$@"; \
+		status=$$?; rm -f "$@.tmp.docx" "$@.tmp.pdf"; exit $$status
 
 optimize-pdf-gs: paper.pdf
 	$(MAKE) --no-print-directory optimize-pdf-gs-current
 
+# Ghostscript stamps its own /Producer, so its output is stripped again. The
+# staged file has to end in .pdf: in Ubuntu 26.04 AppArmor lets gs and qpdf write
+# only files with the extension of a document.
 optimize-pdf-gs-current:
 	@if ! command -v gs >/dev/null 2>&1; then \
 		echo "Warning: Ghostscript (gs) not installed, skipping. Install with 'brew install ghostscript' (macOS) or 'sudo apt install ghostscript' (Debian/Ubuntu)."; \
 	else \
 		orig_size=$$(wc -c < paper.pdf | tr -d '[:space:]'); \
-		rm -f paper.pdf.tmp; \
+		rm -f paper.pdf.tmp.pdf; \
 		if ! gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.5 -dPDFSETTINGS=$(GS_PDFSETTINGS) \
 			-dCompressFonts=true -dSubsetFonts=true -dDetectDuplicateImages=true \
-			-dNOPAUSE -dQUIET -dBATCH -sOutputFile=paper.pdf.tmp paper.pdf; then \
-			rm -f paper.pdf.tmp; \
+			-dNOPAUSE -dQUIET -dBATCH -sOutputFile=paper.pdf.tmp.pdf paper.pdf; then \
+			rm -f paper.pdf.tmp.pdf; \
 			echo "Error: Ghostscript failed to optimize paper.pdf." >&2; \
 			exit 1; \
 		fi; \
-		if [ ! -s paper.pdf.tmp ]; then \
-			rm -f paper.pdf.tmp; \
-			echo "Error: Ghostscript did not create paper.pdf.tmp." >&2; \
+		if [ ! -s paper.pdf.tmp.pdf ]; then \
+			rm -f paper.pdf.tmp.pdf; \
+			echo "Error: Ghostscript did not create paper.pdf.tmp.pdf." >&2; \
 			exit 1; \
 		fi; \
-		opt_size=$$(wc -c < paper.pdf.tmp | tr -d '[:space:]'); \
+		if ! $(PYTHON) scripts/artifact_metadata.py strip paper.pdf.tmp.pdf -o paper.pdf.tmp.pdf; then \
+			rm -f paper.pdf.tmp.pdf; \
+			exit 1; \
+		fi; \
+		opt_size=$$(wc -c < paper.pdf.tmp.pdf | tr -d '[:space:]'); \
 		if [ "$$opt_size" -lt "$$orig_size" ]; then \
-			mv paper.pdf.tmp paper.pdf; \
+			mv paper.pdf.tmp.pdf paper.pdf; \
 			echo "[gs] Optimized: $$orig_size -> $$opt_size bytes (saved $$(( orig_size - opt_size )) bytes)"; \
 		else \
-			rm -f paper.pdf.tmp; \
+			rm -f paper.pdf.tmp.pdf; \
 			echo "[gs] Already optimal: $$orig_size bytes"; \
 		fi; \
 	fi
@@ -123,25 +134,25 @@ optimize-pdf-qpdf-current:
 		echo "Warning: qpdf not installed, skipping. Install with 'brew install qpdf' (macOS) or 'sudo apt install qpdf' (Debian/Ubuntu)."; \
 	else \
 		orig_size=$$(wc -c < paper.pdf | tr -d '[:space:]'); \
-		rm -f paper.pdf.tmp; \
+		rm -f paper.pdf.tmp.pdf; \
 		if ! qpdf --compress-streams=y --object-streams=generate \
 			--recompress-flate --compression-level=$(QPDF_COMPRESS_LEVEL) \
-			paper.pdf paper.pdf.tmp; then \
-			rm -f paper.pdf.tmp; \
+			paper.pdf paper.pdf.tmp.pdf; then \
+			rm -f paper.pdf.tmp.pdf; \
 			echo "Error: qpdf failed to optimize paper.pdf." >&2; \
 			exit 1; \
 		fi; \
-		if [ ! -s paper.pdf.tmp ]; then \
-			rm -f paper.pdf.tmp; \
-			echo "Error: qpdf did not create paper.pdf.tmp." >&2; \
+		if [ ! -s paper.pdf.tmp.pdf ]; then \
+			rm -f paper.pdf.tmp.pdf; \
+			echo "Error: qpdf did not create paper.pdf.tmp.pdf." >&2; \
 			exit 1; \
 		fi; \
-		opt_size=$$(wc -c < paper.pdf.tmp | tr -d '[:space:]'); \
+		opt_size=$$(wc -c < paper.pdf.tmp.pdf | tr -d '[:space:]'); \
 		if [ "$$opt_size" -lt "$$orig_size" ]; then \
-			mv paper.pdf.tmp paper.pdf; \
+			mv paper.pdf.tmp.pdf paper.pdf; \
 			echo "[qpdf] Optimized: $$orig_size -> $$opt_size bytes (saved $$(( orig_size - opt_size )) bytes)"; \
 		else \
-			rm -f paper.pdf.tmp; \
+			rm -f paper.pdf.tmp.pdf; \
 			echo "[qpdf] Already optimal: $$orig_size bytes"; \
 		fi; \
 	fi
@@ -154,40 +165,10 @@ optimize-pdf: paper.pdf
 	final_size=$$(wc -c < paper.pdf | tr -d '[:space:]'); \
 	echo "Total: $$orig_size -> $$final_size bytes (saved $$(( orig_size - final_size )) bytes)"
 
-# Strip provenance metadata (document properties, XMP, C2PA) from the built
-# artifacts. Kept separate from optimize-pdf: that target manages size, this one
-# manages provenance, and it must run *after* optimize-pdf because Ghostscript
-# rewrites /Producer and the document ID.
-#
-# No prerequisites on purpose: paper.docx is FORCE-rebuilt, so depending on
-# paper.pdf here would rebuild the paper and throw the optimize-pdf pass away.
-# Chain the two goals instead -- .NOTPARALLEL serializes them:
-#     make optimize-pdf strip-metadata
-strip-metadata:
-	@if [ ! -d "$(WMR_SCRIPTS)" ]; then \
-		echo "Warning: watermarks-remover submodule not initialized, skipping. Run 'make setup'."; \
-		exit 0; \
-	fi; \
-	for artifact in paper.docx paper.pdf; do \
-		tag=$${artifact##*.}; \
-		if [ ! -f "$$artifact" ]; then \
-			echo "Warning: $$artifact not found, skipping metadata strip."; \
-			continue; \
-		fi; \
-		orig_size=$$(wc -c < "$$artifact" | tr -d '[:space:]'); \
-		rm -f "$$artifact.tmp"; \
-		if ! $(PYTHON) scripts/strip-artifact-metadata.py "$$artifact" -o "$$artifact.tmp"; then \
-			rm -f "$$artifact.tmp"; \
-			echo "Warning: could not strip $$artifact metadata, leaving it unchanged."; \
-		elif [ ! -s "$$artifact.tmp" ]; then \
-			rm -f "$$artifact.tmp"; \
-			echo "Warning: no $$artifact.tmp produced, leaving $$artifact unchanged."; \
-		else \
-			new_size=$$(wc -c < "$$artifact.tmp" | tr -d '[:space:]'); \
-			mv "$$artifact.tmp" "$$artifact"; \
-			echo "[$$tag] Metadata stripped: $$orig_size -> $$new_size bytes"; \
-		fi; \
-	done
+# No prerequisites on purpose: paper.docx is FORCE-rebuilt, so depending on it
+# would check a fresh build instead of the files about to be submitted.
+check-metadata:
+	$(PYTHON) scripts/artifact_metadata.py check paper.docx paper.pdf
 
 open: paper.docx
 	@if ! command -v "$(OPENER)" >/dev/null 2>&1; then \
@@ -200,19 +181,9 @@ clean:
 	rm -f paper.md.tmp paper.docx paper.docx.tmp paper.docx.tmp.tmp \
 		paper.pdf paper.pdf.tmp paper.pdf.tmp.docx paper.pdf.tmp.pdf
 
-# The .claude/skills copy is vendored out of the pinned submodule, so bumping the
-# submodule would otherwise leave the agent-facing skill on stale rules while
-# check-marks, the pre-commit hook and CI move on. Re-vendor it after a bump.
-# install_skill.py --force leaves a .backup.<hash> directory behind, so clear the
-# target first.
-sync-skill:
-	@if [ ! -f "$(WMR_DIR)/install_skill.py" ]; then \
-		echo "Error: watermarks-remover submodule not initialized. Run 'make setup'." >&2; \
-		exit 1; \
-	fi
-	rm -rf .claude/skills/clean-user-facing-text
-	$(PYTHON) "$(WMR_DIR)/install_skill.py" --skill clean-user-facing-text \
-		--target claude-project --project-dir .
+# Re-vendor the agent skills at the commits pinned in scripts/skills.json.
+sync-skills:
+	$(PYTHON) scripts/sync_skills.py
 
 setup:
 	git submodule update --init
@@ -241,12 +212,16 @@ check-dashes:
 # 'A.<NBSP>Solzhenitsyna', 'd.<NBSP>25') are typography, not marks: the gate
 # rates them informational, and --no-normalize-spaces stops clean-marks from
 # rewriting them to plain spaces.
+#
+# The gate does not know Latin letters that look Cyrillic inside a Russian word,
+# so lookalike_letters.py covers those.
 check-marks:
 	@if [ ! -f "$(WMR_SCRIPTS)/check_staged.py" ]; then \
 		echo "Error: watermarks-remover submodule not initialized. Run 'make setup'." >&2; \
 		exit 1; \
 	fi
 	$(PYTHON) "$(WMR_SCRIPTS)/check_staged.py" paper.md
+	$(PYTHON) scripts/lookalike_letters.py check paper.md --dictionary "$(SPELLING_DICT)"
 
 clean-marks:
 	@if [ ! -f "$(WMR_SCRIPTS)/clean_text.py" ]; then \
@@ -256,7 +231,17 @@ clean-marks:
 	rm -f paper.md.tmp
 	$(PYTHON) "$(WMR_SCRIPTS)/clean_text.py" paper.md -o paper.md.tmp --no-normalize-spaces --stats
 	@test -s paper.md.tmp || { rm -f paper.md.tmp; echo "Error: clean_text.py did not create paper.md.tmp." >&2; exit 1; }
+	@$(PYTHON) scripts/lookalike_letters.py clean paper.md.tmp --dictionary "$(SPELLING_DICT)" || { rm -f paper.md.tmp; exit 1; }
 	mv paper.md.tmp paper.md
+
+check-figures:
+	$(PYTHON) scripts/figure_metadata.py check
+
+clean-figures:
+	$(PYTHON) scripts/figure_metadata.py clean
+
+test-metadata:
+	$(PYTHON) -m unittest scripts/test_figure_metadata.py scripts/test_artifact_metadata.py scripts/test_lookalike_letters.py
 
 test-layout:
 	$(PYTHON) -m unittest scripts/test_check_layout.py
@@ -320,7 +305,7 @@ count:
 test-grammar:
 	node --test scripts/check-grammar.test.mjs
 
-validate: lint check-sentence-lines check-dashes check-marks test-layout test-grammar spell check-links grammar
+validate: lint check-sentence-lines check-dashes check-marks check-figures test-metadata test-layout test-grammar spell check-links grammar
 
 FORCE:
 
@@ -331,17 +316,20 @@ help:
 	@echo "  make optimize-pdf    — Rebuild PDF, then optimize with Ghostscript + qpdf"
 	@echo "  make optimize-pdf-gs — Rebuild PDF, then optimize with Ghostscript only"
 	@echo "  make optimize-pdf-qpdf — Rebuild PDF, then optimize with qpdf only"
-	@echo "  make strip-metadata — Strip provenance metadata from built paper.docx/paper.pdf (run after optimize-pdf)"
+	@echo "  make check-metadata — Fail if the built paper.docx or paper.pdf carries metadata"
 	@echo "  make open         — Force a fresh build, then open paper.docx"
 	@echo "  make clean        — Remove generated files"
 	@echo "  make setup        — Initialize submodules and install dependencies"
-	@echo "  make sync-skill   — Re-vendor .claude/skills from the pinned submodule"
+	@echo "  make sync-skills  — Re-vendor .claude/skills at the commits in scripts/skills.json"
 	@echo "  make watch        — Auto-rebuild on paper, image, or converter changes"
 	@echo "  make lint         — Run markdownlint on paper.md"
 	@echo "  make check-sentence-lines — Enforce one prose sentence per source line"
 	@echo "  make check-dashes — Enforce the en dash the journal sets"
 	@echo "  make check-marks  — Fail on invisible Unicode / provenance marks in paper.md"
 	@echo "  make clean-marks  — Strip those marks from paper.md in place"
+	@echo "  make check-figures — Fail if a figure in images/ carries metadata"
+	@echo "  make clean-figures — Strip figure metadata in place, without re-encoding"
+	@echo "  make test-metadata — Unit-test the metadata and look-alike letter scripts"
 	@echo "  make test-layout  — Unit-test the layout report"
 	@echo "  make check-layout — Report page-breaking defects in paper.pdf"
 	@echo "  make spell        — Run hunspell spell checker on paper.md"
@@ -353,7 +341,8 @@ help:
 	@echo "  make help         — Show this help message"
 
 .PHONY: FORCE default build pdf optimize-pdf optimize-pdf-gs optimize-pdf-qpdf \
-	optimize-pdf-gs-current optimize-pdf-qpdf-current strip-metadata \
-	open clean setup sync-skill watch \
-	lint check-sentence-lines check-dashes check-marks clean-marks test-layout \
+	optimize-pdf-gs-current optimize-pdf-qpdf-current check-metadata \
+	open clean setup sync-skills watch \
+	lint check-sentence-lines check-dashes check-marks clean-marks \
+	check-figures clean-figures test-metadata test-layout \
 	check-layout spell grammar test-grammar check-links count validate help

@@ -9,14 +9,9 @@ on:
       - 'images/**'
       - 'proceedings-md'
       - 'Makefile'
-      - 'scripts/check-sentence-lines.mjs'
-      - 'scripts/check-sentence-lines.test.mjs'
-      - 'scripts/check-grammar.mjs'
-      - 'scripts/check-grammar.test.mjs'
-      - 'scripts/check_layout.py'
-      - 'scripts/test_check_layout.py'
-      - 'scripts/watermarks-check.sh'
-      - 'scripts/strip-artifact-metadata.py'
+      - 'scripts/**'
+      - 'spelling.dict'
+      - '.claude/skills/humanizer-ru/**'
       - '.pre-commit-config.yaml'
       - 'lib/watermarks-remover'
       - '.github/workflows/**'
@@ -28,14 +23,9 @@ on:
       - 'images/**'
       - 'proceedings-md'
       - 'Makefile'
-      - 'scripts/check-sentence-lines.mjs'
-      - 'scripts/check-sentence-lines.test.mjs'
-      - 'scripts/check-grammar.mjs'
-      - 'scripts/check-grammar.test.mjs'
-      - 'scripts/check_layout.py'
-      - 'scripts/test_check_layout.py'
-      - 'scripts/watermarks-check.sh'
-      - 'scripts/strip-artifact-metadata.py'
+      - 'scripts/**'
+      - 'spelling.dict'
+      - '.claude/skills/humanizer-ru/**'
       - '.pre-commit-config.yaml'
       - 'lib/watermarks-remover'
       - '.github/workflows/**'
@@ -93,6 +83,9 @@ jobs:
         python3 -m pip install --quiet --break-system-packages pre-commit
         python3 -m pre_commit run --all-files --show-diff-on-failure
 
+    - name: Check for look-alike letters
+      run: make check-marks
+
     - name: Install hunspell
       run: sudo apt-get update && sudo apt-get install -y hunspell hunspell-en-us hunspell-ru
 
@@ -129,23 +122,15 @@ jobs:
       run: make grammar LANGUAGETOOL_JAR="$(ls LanguageTool-*/languagetool-commandline.jar)"
 
     - name: Install PDF tooling
-      run: sudo apt-get update && sudo apt-get install -y libreoffice ghostscript qpdf libimage-exiftool-perl
+      run: sudo apt-get update && sudo apt-get install -y libreoffice ghostscript qpdf
 
-    # Ubuntu 26.04 confines gs and qpdf with AppArmor profiles that let them
-    # write only files with a document extension under $HOME. That denies the
-    # Makefile's paper.pdf.tmp and the *.qpdf-tmp file that watermarks-remover
-    # writes during its structural rewrite, so unload both on this throwaway
-    # runner.
-    - name: Lift AppArmor confinement of gs and qpdf
-      run: |
-        for profile in gs qpdf; do
-          if [ -f "/etc/apparmor.d/$profile" ]; then
-            sudo apparmor_parser -R "/etc/apparmor.d/$profile"
-          fi
-        done
+    - name: Test the metadata scripts
+      run: make test-metadata
 
+    # The build fails if metadata is left in an artifact; the last goal checks
+    # the very files that are uploaded.
     - name: Build and optimize paper
-      run: make optimize-pdf strip-metadata
+      run: make optimize-pdf check-metadata
 
     - name: Report layout defects
       continue-on-error: true

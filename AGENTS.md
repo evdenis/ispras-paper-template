@@ -14,6 +14,8 @@ both Russian and English in the YAML frontmatter of `paper.md`.
 - `paper.md` — primary editable paper source and bilingual frontmatter.
 - `bibliography.bib` — BibTeX entries available to the paper.
 - `Makefile` — document build and validation commands.
+- `images/` — figures, free of metadata; run `make clean-figures` after adding
+  one.
 - `proceedings-md/` — converter submodule; do not modify it unless explicitly
   requested.
 - `.github/workflows/paper.yml` — CI build for DOCX and PDF artifacts.
@@ -30,6 +32,26 @@ when useful, but do not commit them.
 - Prefer established terminology. When useful, maintain a separate glossary
   for the particular paper and its subject area.
 - Verify every factual claim and every cited source.
+
+## Prose Cleanup
+
+Two vendored skills remove formulaic and machine-sounding wording. Use
+`humanizer-ru` for Russian text and `avoid-ai-writing` for the English metadata;
+neither works for the other language.
+
+- Treat the text as a scientific article: `references/genres.md` in
+  `humanizer-ru`, the technical context in `avoid-ai-writing`.
+- The rules in this file override the skills. In particular, dashes stay en
+  dashes, and `[@key]`, `@ref:`, formulas, and code stay as they are.
+- Do not strengthen, weaken, or add a claim. If a sentence evaluates the results
+  without support, report it to the author instead of silently deleting it.
+- Scores are a hint, not a gate. Papers written by people contain some of the
+  same phrases, and a zero score does not mean the text is good.
+- Do not edit the copies in `.claude/skills/`. They are pinned in
+  `scripts/skills.json` and replaced by `make sync-skills`.
+
+Cleanup does not replace disclosing the use of generative tools where the
+journal requires it.
 
 ## Research Sources and Evidence
 
@@ -100,8 +122,11 @@ make build        # build paper.docx from paper.md
 make pdf          # convert paper.docx to paper.pdf with LibreOffice
 ```
 
-Core builds require Node.js 22 or newer, npm, Pandoc, and Make. PDF generation
-also requires LibreOffice.
+Core builds require Node.js 22 or newer, npm, Pandoc, Python 3.11 or newer, and
+Make. PDF generation also requires LibreOffice and qpdf.
+
+Both commands strip metadata and fail if any is left. Fix the cause; do not
+bypass the check.
 
 ## Quality Checks
 
@@ -113,8 +138,8 @@ make validate
 ```
 
 This covers Markdown linting, sentence-per-line formatting, dashes, invisible
-Unicode and provenance marks, layout- and grammar-checker tests, spelling,
-links, and grammar. Run an individual target from `Makefile` when only a
+Unicode and provenance marks, figure metadata, script tests, spelling, links,
+and grammar. Run an individual target from `Makefile` when only a
 focused check or rerun is needed.
 
 `make validate` does not inspect the paginated document. After a change that

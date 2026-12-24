@@ -19,10 +19,19 @@ repos:
         # Submodule gitlinks are not files, so check_staged.py rejects them.
         # scripts/check-dashes.mjs embeds a deliberate U+2060 WORD JOINER (line
         # 22) as the sentinel it substitutes for hyphens inside code spans;
-        # stripping it would break `make check-dashes`.
+        # stripping it would break `make check-dashes`. The vendored skills list
+        # invisible characters as examples of what to look for.
         exclude: |
           (?x)^(
             lib/watermarks-remover$
             |proceedings-md$
             |scripts/check-dashes\.mjs$
+            |\.claude/skills/
           )
+      # The hook above does not look inside PNG and JPEG files.
+      - id: figure-metadata-check
+        name: figure metadata check
+        description: Fail the commit if a figure carries EXIF, XMP, comments or editor data.
+        entry: python3 scripts/figure_metadata.py check
+        language: system
+        files: ^images/

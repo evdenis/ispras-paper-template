@@ -1,0 +1,16 @@
+[
+  {
+    "name": "humanizer-ru",
+    "repository": "https://github.com/Vladimir-Human/humanizer-ru.git",
+    "version": "v4.5.0",
+    "commit": "8efec6fb746e2a78a854b80b57944471056e0f05",
+    "path": "skills/humanizer-ru"
+  },
+  {
+    "name": "avoid-ai-writing",
+    "repository": "https://github.com/conorbronsdon/avoid-ai-writing.git",
+    "version": "v3.43.0",
+    "commit": "4bb8904c437c0cdaa54c40e40f37c4860a93b674",
+    "path": "plugins/avoid-ai-writing/skills/avoid-ai-writing"
+  }
+]
